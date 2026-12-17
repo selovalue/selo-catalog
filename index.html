@@ -240,7 +240,7 @@ a{text-decoration:none}
 .mdb{padding:24px}
 .md-brand{font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--navy);margin-bottom:6px}
 .md-name{font-size:20px;font-weight:800;line-height:1.3;margin-bottom:10px;letter-spacing:-.01em}
-.md-pt{font-size:13px;color:var(--text-2);line-height:1.7;margin-bottom:22px;padding:14px 16px;background:#EBF1FB;border-radius:8px;border-left:3px solid var(--navy)}
+.md-pt{white-space:pre-line;font-size:13px;color:var(--text-2);line-height:1.7;margin-bottom:22px;padding:14px 16px;background:#EBF1FB;border-radius:8px;border-left:3px solid var(--navy)}
 .pt-t{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
 .ptbl{width:100%;border-collapse:collapse;margin-bottom:20px;font-size:13px}
 .ptbl th{background:var(--surface2);padding:9px 12px;text-align:left;font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--text-3);text-transform:uppercase}
@@ -675,13 +675,13 @@ const VIEW_API='https://script.google.com/macros/s/AKfycbz131c4R1g3G9a20FXDmo_4g
 let items=[],optMap={},curCat='신규템',srchKw='',sortMode='new',galIdx=0,adminOn=false,logoN=0,logoT=null;
 
 // CSV 파서 - 따옴표 안 쉼표 처리
-function parseCSV(txt){
+function parseCSV(txt,keepNL){
   // 1단계: 따옴표 안의 줄바꿈을 공백으로 교체
   let cleaned='', inQ=false;
   for(let i=0;i<txt.length;i++){
     const c=txt[i];
     if(c==='"') inQ=!inQ;
-    if((c==='\n'||c==='\r')&&inQ){ cleaned+=' '; continue; }
+    if((c==='\n'||c==='\r')&&inQ){ if(c==='\n') cleaned+=(keepNL?'\u0001':' '); continue; }
     if(c==='\r') continue;
     cleaned+=c;
   }
@@ -722,19 +722,23 @@ async function loadData(){
     ]);
 
     // 기본정보 파싱
-    const ir=parseCSV(r1);
-    const ih=ir[0].map(h=>h.replace(/[\n\r]/g,' ').trim());
+    const ir=parseCSV(r1,true);
+    const ih=ir[0].map(h=>h.replace(/[\n\r\u0001]/g,' ').trim());
     const iC=h=>ih.indexOf(h);
-    items=ir.slice(1).filter(r=>r[0]&&/^\d+$/.test(r[0].trim())).map(r=>({
-      no:r[iC('번호')]||r[0],
-      brand:r[iC('브랜드')]||'',cat:r[iC('카테고리')]||'',
-      name:r[iC('아이템명')]||'',settle:r[iC('정산정보')]||'',
-      delivery:r[iC('배송정보')]||'',sample:r[iC('샘플안내')]||'',
-      point:r[iC('소구점')]||'',url:r[iC('공식판매처URL')]||'',
-      stock:r[iC('재고현황')]||'충분',
-      img1:r[iC('이미지1_URL')]||'',img2:r[iC('이미지2_URL')]||'',img3:r[iC('이미지3_URL')]||'',
-      regDate:r[iC('등록일')]||''
-    }));
+    items=ir.slice(1).filter(r=>r[0]&&/^\d+$/.test(r[0].trim())).map(r=>{
+      const g=h=>r[iC(h)]||'';
+      const f=h=>g(h).replace(/\u0001/g,' ');
+      const n=h=>g(h).replace(/\u0001/g,'\n');
+      return {
+      no:f('번호')||r[0],
+      brand:f('브랜드'),cat:f('카테고리'),
+      name:f('아이템명'),settle:f('정산정보'),
+      delivery:f('배송정보'),sample:n('샘플안내'),
+      point:n('소구점'),url:f('공식판매처URL'),
+      stock:f('재고현황')||'충분',
+      img1:f('이미지1_URL'),img2:f('이미지2_URL'),img3:f('이미지3_URL'),
+      regDate:f('등록일')
+    };});
 
     // 옵션 파싱
     // 열: 0=번호, 1=브랜드, 2=카테고리, 3=아이템명, 4=옵션명, 5=소비자가, 6=공구가, 7=공급율, 8=수수료, 9=비고
@@ -826,7 +830,7 @@ function renderGrid(){
       <div class="ibody">
         <div class="ibrand">${item.brand} · ${item.cat}</div>
         <div class="iname">${item.name}</div>
-        <div class="ipoint">${item.point||'–'}</div>
+        <div class="ipoint">${(item.point||'–').replace(/\n+/g,' ')}</div>
         <div class="iprices">${base.consumer?`<span class="iprice-o"><span style="font-size:9px;font-weight:600;color:#C4C1BC;margin-right:2px">소비자가</span>${fmt(base.consumer)}</span>`:''}<span class="iprice-g">${base.gonggu?`<span style="font-size:9px;font-weight:600;color:#9E9B94;margin-right:2px">공구가</span>${fmt(base.gonggu)}`:'가격 문의'}</span></div>
         <div class="imeta">${base.commission?`<span class="itag itag-f">수수료 ${base.commission}</span>`:''} ${item.sample?'<span class="itag itag-s">샘플 제공</span>':''}</div>
       </div></div>`;
